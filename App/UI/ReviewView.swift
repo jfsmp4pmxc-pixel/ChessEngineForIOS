@@ -147,6 +147,11 @@ final class ReviewViewModel: ObservableObject {
     private var task: Task<Void, Never>? = nil
 
     init(record: GameRecord) {
+        var record = record
+        // Free-rules games are labelled by hand, so a blank review is ready from the start.
+        if record.freeRules == true, record.review == nil, !record.moves.isEmpty {
+            record.review = try? FreeRulesReview.analyze(record: record)
+        }
         self.record = record
         let r = record.replay()
         positions = r.positions
@@ -274,7 +279,7 @@ struct ReviewView: View {
                     summary(review)
                 }
 
-                analyzeSection
+                if vm.record.freeRules != true { analyzeSection }
                 movesList
             }
             .padding(.vertical, 8)
