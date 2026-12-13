@@ -14,6 +14,8 @@ struct GameRecord: Codable, Identifiable, Equatable {
     var startFEN: String = Position.startFEN
     var moves: [String] = []          // UCI
     var review: GameReview? = nil
+    /// True for games played with the chess rules switched off (two players only).
+    var freeRules: Bool? = nil
 
     static func == (lhs: GameRecord, rhs: GameRecord) -> Bool {
         return lhs.id == rhs.id && lhs.moves == rhs.moves && lhs.result == rhs.result
@@ -26,7 +28,16 @@ struct GameRecord: Codable, Identifiable, Equatable {
         var positions = [pos]
         var parsed: [Move] = []
         var sans: [String] = []
+        let free = freeRules == true
         for uci in moves {
+            if free {
+                guard let m = pos.freeMove(fromUCI: uci) else { break }
+                sans.append(pos.sanFree(m))
+                pos = pos.makeFree(m)
+                positions.append(pos)
+                parsed.append(m)
+                continue
+            }
             guard let m = pos.move(fromUCI: uci) else { break }
             sans.append(pos.san(m))
             pos = pos.make(m)
@@ -47,14 +58,17 @@ struct GameSession {
     private(set) var sans: [String] = []
     var result: String = "*"
     var termination: String = ""
+    /// Chess rules switched off (see FreeRules.swift).
+    private(set) var freeRules = false
 
-    init(startFEN: String = Position.startFEN) {
+    init(startFEN: String = Position.startFEN, freeRules: Bool = false) {
         self.startFEN = startFEN
+        self.freeRules = freeRules
         self.positions = [Position(fen: startFEN) ?? Position.start]
     }
 
     init(record: GameRecord) {
-        self.init(startFEN: record.startFEN)
+        self.init(startFEN: record.startFEN, freeRules: record.freeRules == true)
         let r = record.replay()
         positions = r.positions
         moves = r.moves
@@ -71,6 +85,13 @@ struct GameSession {
     mutating func play(_ move: Move) {
         guard !isOver else { return }
         let pos = position
+        if freeRules {
+            sans.append(pos.sanFree(move))
+            moves.append(move)
+            positions.append(pos.makeFree(move))
+            evaluateEnd()
+            return
+        }
         sans.append(pos.san(move))
         moves.append(move)
         positions.append(pos.make(move))
@@ -108,6 +129,16 @@ struct GameSession {
     }
 
     private mutating func evaluateEnd() {
+        // With the rules off only capturing a king ends the game.
+        if freeRules {
+            let pos = position
+            let whiteKing = pos.board.contains { $0?.type == .king && $0?.side == .white }
+            let blackKing = pos.board.contains { $0?.type == .king && $0?.side == .black }
+            if !whiteKing && blackKing { result = "0-1"; termination = "King captured" }
+            else if !blackKing && whiteKing { result = "1-0"; termination = "King captured" }
+            else if !whiteKing && !blackKing { result = "1/2-1/2"; termination = "King captured" }
+            return
+        }
         let pos = position
         switch pos.status() {
         case .checkmate:
@@ -145,6 +176,7 @@ struct GameSession {
         r.result = result
         r.termination = termination
         r.startFEN = startFEN
+        r.freeRules = freeRules ? true : nil
         r.moves = moves.map { $0.uci }
         return r
     }

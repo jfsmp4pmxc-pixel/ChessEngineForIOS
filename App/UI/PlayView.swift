@@ -108,6 +108,8 @@ final class PlayViewModel: ObservableObject {
     @Published var customIncrement: Int = 2
     /// Custom start position (FEN) for the next game; nil = the usual start.
     @Published var customFEN: String? = nil
+    /// Two-player only: chess rules switched off (pieces go anywhere, promote to anything).
+    @Published var freeRules = false
 
     private(set) var humanSide: Side = .white
     private var generation = UUID()
@@ -255,7 +257,7 @@ final class PlayViewModel: ObservableObject {
 
     /// Queues the analysis of the move just played. Moves are analysed one after another.
     private func scheduleLiveAnalysis() {
-        guard Prefs.liveAnalysis else { return }
+        guard Prefs.liveAnalysis, !session.freeRules else { return }
         let ply = session.moves.count - 1
         guard ply >= 0 else { return }
         let positions = session.positions
@@ -360,6 +362,7 @@ final class PlayViewModel: ObservableObject {
 
     var legalTargets: Set<Int> {
         guard let s = selected else { return [] }
+        if session.freeRules { return session.position.freeTargets(from: s) }
         if canPremove {
             return Set(premoveBoard.pseudoMoves().filter { $0.from == s }.map { $0.to })
         }
@@ -388,6 +391,7 @@ final class PlayViewModel: ObservableObject {
         }
         if thinking { return "\(opponentName) đang suy nghĩ…" }
         let side = session.position.turn == .white ? "Trắng" : "Đen"
+        if session.freeRules { return "\(side) đi · Luật tự do" }
         return session.position.inCheck ? "\(side) đi · Chiếu" : "\(side) đi"
     }
 
@@ -403,10 +407,11 @@ final class PlayViewModel: ObservableObject {
         resetLive()
         userArrows = []
         marks = []
+        let free = freeRules && opponent == .human
         if let fen = customFEN, Position(fen: fen) != nil {
-            session = GameSession(startFEN: fen)
+            session = GameSession(startFEN: fen, freeRules: free)
         } else {
-            session = GameSession()
+            session = GameSession(freeRules: free)
         }
         startClock()
         recordID = UUID()
@@ -455,6 +460,13 @@ final class PlayViewModel: ObservableObject {
         }
     }
 
+    /// Free-rules mode: reach the last rank without changing the piece.
+    func keepPiece() {
+        guard let pp = pendingPromotion else { return }
+        pendingPromotion = nil
+        play(Move(from: pp.from, to: pp.to))
+    }
+
     func cancelPromotion() {
         pendingPromotion = nil
     }
@@ -469,6 +481,24 @@ final class PlayViewModel: ObservableObject {
         }
         guard !thinking, isHumanTurn else { return }
         let pos = session.position
+
+        if session.freeRules {
+            if let sel = selected, sel != sq, pos.freeTargets(from: sel).contains(sq),
+               let piece = pos.board[sel] {
+                if pos.freeCanPromote(piece, to: sq) {
+                    pendingPromotion = (sel, sq)
+                } else {
+                    play(Move(from: sel, to: sq))
+                }
+                return
+            }
+            if let p = pos.board[sq], p.side == pos.turn, selected != sq {
+                selected = sq
+            } else {
+                selected = nil
+            }
+            return
+        }
 
         if let sel = selected {
             if sq == sel {
@@ -496,6 +526,10 @@ final class PlayViewModel: ObservableObject {
         guard let pp = pendingPromotion else { return }
         pendingPromotion = nil
         let m = Move(from: pp.from, to: pp.to, promotion: type)
+        if session.freeRules {
+            play(m)
+            return
+        }
         if canPremove {
             if premoveBoard.pseudoMoves().contains(m) { premoves.append(m) }
             selected = nil
@@ -749,6 +783,10 @@ struct PlayView: View {
                 Button("Xe") { vm.choosePromotion(.rook) }
                 Button("Tượng") { vm.choosePromotion(.bishop) }
                 Button("Mã") { vm.choosePromotion(.knight) }
+                if vm.freeRules {
+                    Button("Tốt") { vm.choosePromotion(.pawn) }
+                    Button("Giữ nguyên quân") { vm.keepPiece() }
+                }
                 Button("Hủy", role: .cancel) { vm.cancelPromotion() }
             }
             .alert("Đầu hàng ván này?", isPresented: $confirmResign) {
@@ -896,6 +934,11 @@ private struct SetupSheet: View {
                                 ForEach(bots.bots) { Text($0.name).tag($0.filename) }
                             }
                         }
+                    }
+                }
+                if vm.opponent == .human {
+                    Section(footer: Text("Quân đi đến bất cứ ô nào (trừ ô có quân mình), phong cấp tuỳ ý (kể cả hậu phong tốt). Ván kết thúc khi bắt vua, đầu hàng hoặc hòa. Khi phân tích, nhãn được gán tự động theo vật chất.")) {
+                        Toggle("Vô hiệu hóa luật cờ vua", isOn: $vm.freeRules)
                     }
                 }
                 Section(header: Text("Thế cờ"),

@@ -115,7 +115,7 @@ struct Move: Equatable, Hashable, Codable {
     var uci: String {
         var s = squareName(from) + squareName(to)
         if let p = promotion {
-            s += p.sanLetter.lowercased()
+            s += p == .pawn ? "p" : p.sanLetter.lowercased()
         }
         return s
     }

@@ -47,6 +47,8 @@ final class ReviewViewModel: ObservableObject {
     }
 
     func tapBoard(_ sq: Int) {
+        // Free-rules games have no engine verdicts, so the analysis board stays off.
+        guard record.freeRules != true else { return }
         guard sbPending == nil else { sbPending = nil; return }
         let pos = boardPosition
         if let sel = sbSelected {

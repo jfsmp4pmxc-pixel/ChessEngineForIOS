@@ -252,6 +252,7 @@ enum ReviewAnalyzer {
                         profile: EngineProfile,
                         rating: Int = Eval.referenceRating,
                         progress: @escaping (Double) async -> Void) async throws -> GameReview {
+        if record.freeRules == true { return try FreeRulesReview.analyze(record: record) }
         let replay = record.replay()
         let positions = replay.positions
         let moves = replay.moves

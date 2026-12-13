@@ -13,6 +13,7 @@ enum Vi {
         case "Time forfeit": return "Hết giờ"
         case "Resignation": return "Đầu hàng"
         case "Draw agreed": return "Hai bên đồng ý hòa"
+        case "King captured": return "Bắt vua"
         default: return text
         }
     }
