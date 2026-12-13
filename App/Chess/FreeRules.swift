@@ -88,34 +88,16 @@ extension Position {
     }
 }
 
-/// Labels for free-rules games. The engine cannot judge them (its rules no longer apply),
-/// so each move is rated by the material it wins or throws away: the value of the piece
-/// taken, plus (or minus) what a promotion changes.
+/// Free-rules games cannot be judged by the engine, so the player labels each move by hand.
+/// A new review starts with every move set to "Tốt"; accuracy and counts follow the labels.
 enum FreeRulesReview {
-    static func classify(position pos: Position, move: Move) -> MoveClass {
-        guard let piece = pos.board[move.from] else { return .good }
-        var net = pos.board[move.to]?.type.value ?? 0
-        if let promo = move.promotion { net += promo.value - piece.type.value }
-        switch net {
-        case 9...: return .brilliant
-        case 5...: return .great
-        case 3...: return .best
-        case 1...: return .excellent
-        case 0: return .good
-        case -2...(-1): return .inaccuracy
-        case -4...(-3): return .mistake
-        default: return .blunder
-        }
-    }
-
     private static func accuracy(_ cls: MoveClass) -> Double {
         switch cls {
         case .brilliant, .great, .best: return 100
         case .excellent: return 95
         case .good, .book, .forced: return 85
         case .inaccuracy: return 60
-        case .mistake: return 35
-        case .miss: return 35
+        case .mistake, .miss: return 35
         case .blunder: return 10
         }
     }
@@ -125,18 +107,23 @@ enum FreeRulesReview {
         guard !replay.moves.isEmpty else {
             throw AnalysisError(message: "Ván cờ này chưa có nước đi nào để phân tích.")
         }
+        return build(record: record, classes: Array(repeating: .good, count: replay.moves.count))
+    }
+
+    /// Rebuilds the review from one label per move.
+    static func build(record: GameRecord, classes: [MoveClass]) -> GameReview {
+        let replay = record.replay()
         var reviews: [MoveReview] = []
         var whiteAcc: [Double] = []
         var blackAcc: [Double] = []
         var whiteCounts: [String: Int] = [:]
         var blackCounts: [String: Int] = [:]
         for (i, move) in replay.moves.enumerated() {
-            let pos = replay.positions[i]
-            let cls = classify(position: pos, move: move)
+            let cls = i < classes.count ? classes[i] : .good
             let acc = accuracy(cls)
             reviews.append(MoveReview(ply: i, san: replay.sans[i], uci: move.uci, classification: cls,
                                       lossPercent: 100 - acc, accuracy: acc, bestUCI: nil, bestSAN: nil))
-            if pos.turn == .white {
+            if replay.positions[i].turn == .white {
                 whiteAcc.append(acc)
                 whiteCounts[cls.rawValue, default: 0] += 1
             } else {
@@ -146,15 +133,10 @@ enum FreeRulesReview {
         }
         func mean(_ v: [Double]) -> Double { v.isEmpty ? 100 : v.reduce(0, +) / Double(v.count) }
         let evals = replay.positions.map { Eval(cp: max(-3000, min(3000, $0.freeMaterialBalance() * 100)), mate: nil) }
-        return GameReview(moves: reviews,
-                          evals: evals,
-                          whiteAccuracy: mean(whiteAcc),
-                          blackAccuracy: mean(blackAcc),
-                          whiteCounts: whiteCounts,
-                          blackCounts: blackCounts,
-                          opening: nil,
-                          engine: "Tự gán nhãn (luật tự do)",
-                          depth: 0,
-                          generatedAt: Date())
+        return GameReview(moves: reviews, evals: evals,
+                          whiteAccuracy: mean(whiteAcc), blackAccuracy: mean(blackAcc),
+                          whiteCounts: whiteCounts, blackCounts: blackCounts,
+                          opening: nil, engine: "Gán nhãn thủ công (luật tự do)",
+                          depth: 0, generatedAt: Date())
     }
 }

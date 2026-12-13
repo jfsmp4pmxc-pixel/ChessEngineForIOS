@@ -171,6 +171,19 @@ final class ReviewViewModel: ObservableObject {
         return (m.from, m.to)
     }
 
+    /// Free-rules games: sets the label of the move just played (the player chooses by hand).
+    func setLabel(_ cls: MoveClass, store: GameStore) {
+        guard record.freeRules == true, index > 0 else { return }
+        var classes = record.review?.moves.map { $0.classification }
+            ?? Array(repeating: MoveClass.good, count: moves.count)
+        guard index - 1 < classes.count else { return }
+        classes[index - 1] = cls
+        var updated = record
+        updated.review = FreeRulesReview.build(record: record, classes: classes)
+        record = updated
+        store.save(updated)
+    }
+
     func go(to i: Int) {
         index = max(0, min(moves.count, i))
     }
@@ -251,6 +264,7 @@ struct ReviewView: View {
                     .padding(.horizontal, 8)
 
                 moveInfo
+                freeLabelMenu
                 navigation
 
                 if let review = vm.record.review {
@@ -306,6 +320,21 @@ struct ReviewView: View {
             if let opening = vm.record.review?.opening ?? (vm.positions[0] == Position.start ? Openings.name(for: vm.moves.map { $0.uci }) : nil) {
                 Text(opening).font(.footnote).foregroundColor(.secondary)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var freeLabelMenu: some View {
+        if vm.record.freeRules == true, vm.index > 0 {
+            Menu {
+                ForEach(MoveClass.allCases.filter { $0 != .book && $0 != .forced && $0 != .miss }, id: \.self) { cls in
+                    Button(cls.label) { vm.setLabel(cls, store: store) }
+                }
+            } label: {
+                Label("Gán nhãn cho nước này", systemImage: "tag")
+            }
+            .buttonStyle(.bordered)
+            .font(.subheadline)
         }
     }
 
@@ -431,13 +460,13 @@ struct ReviewView: View {
                 Button {
                     vm.analyze(profile: profile, rating: Prefs.rating, store: store)
                 } label: {
-                    Label(vm.record.review == nil ? "Phân tích ván cờ" : "Phân tích lại",
+                    Label(vm.record.freeRules == true ? "Bắt đầu gán nhãn thủ công" : (vm.record.review == nil ? "Phân tích ván cờ" : "Phân tích lại"),
                           systemImage: "waveform.path.ecg")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .padding(.horizontal, 24)
-                .disabled(vm.moves.isEmpty)
+                .disabled(vm.moves.isEmpty || (vm.record.freeRules == true && vm.record.review != nil))
                 Text("Cấu hình engine: \(profile.title). Đổi trong tab Cài đặt.")
                     .font(.caption)
                     .foregroundColor(.secondary)
