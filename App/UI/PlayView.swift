@@ -110,6 +110,8 @@ final class PlayViewModel: ObservableObject {
     @Published var customFEN: String? = nil
     /// Two-player only: chess rules switched off (pieces go anywhere, promote to anything).
     @Published var freeRules = false
+    /// Free rules: every move of a non-king piece offers promotion, on any square.
+    @Published var promoteAnywhere = false
 
     private(set) var humanSide: Side = .white
     private var generation = UUID()
@@ -485,7 +487,7 @@ final class PlayViewModel: ObservableObject {
         if session.freeRules {
             if let sel = selected, sel != sq, pos.freeTargets(from: sel).contains(sq),
                let piece = pos.board[sel] {
-                if pos.freeCanPromote(piece, to: sq) {
+                if piece.type != .king && (promoteAnywhere || pos.freeCanPromote(piece, to: sq)) {
                     pendingPromotion = (sel, sq)
                 } else {
                     play(Move(from: sel, to: sq))
@@ -710,7 +712,8 @@ struct PlayView: View {
                     ArrowModeBar(isOn: $vm.arrowMode,
                                  markOn: $vm.markMode,
                                  count: vm.userArrows.count + vm.marks.count,
-                                 onClear: { vm.userArrows = []; vm.marks = [] })
+                                 onClear: { vm.userArrows = []; vm.marks = [] },
+                                 promoteOn: vm.session.freeRules ? $vm.promoteAnywhere : nil)
 
                     playerLabel(top: true)
 

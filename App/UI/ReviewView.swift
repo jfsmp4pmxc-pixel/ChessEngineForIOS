@@ -332,7 +332,7 @@ struct ReviewView: View {
     private var freeLabelMenu: some View {
         if vm.record.freeRules == true, vm.index > 0 {
             Menu {
-                ForEach(MoveClass.allCases.filter { $0 != .book && $0 != .forced && $0 != .miss }, id: \.self) { cls in
+                ForEach(MoveClass.allCases, id: \.self) { cls in
                     Button(cls.label) { vm.setLabel(cls, store: store) }
                 }
             } label: {

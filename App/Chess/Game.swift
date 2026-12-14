@@ -129,16 +129,9 @@ struct GameSession {
     }
 
     private mutating func evaluateEnd() {
-        // With the rules off only capturing a king ends the game.
-        if freeRules {
-            let pos = position
-            let whiteKing = pos.board.contains { $0?.type == .king && $0?.side == .white }
-            let blackKing = pos.board.contains { $0?.type == .king && $0?.side == .black }
-            if !whiteKing && blackKing { result = "0-1"; termination = "King captured" }
-            else if !blackKing && whiteKing { result = "1-0"; termination = "King captured" }
-            else if !whiteKing && !blackKing { result = "1/2-1/2"; termination = "King captured" }
-            return
-        }
+        // With the rules off only resigning, time or an agreed draw ends the game
+        // (a captured king does not lose).
+        if freeRules { return }
         let pos = position
         switch pos.status() {
         case .checkmate:

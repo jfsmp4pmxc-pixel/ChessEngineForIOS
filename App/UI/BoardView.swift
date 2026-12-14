@@ -59,10 +59,18 @@ struct ArrowModeBar: View {
     /// Arrows plus marked squares currently on the board.
     let count: Int
     let onClear: () -> Void
+    /// Free-rules games only: promote on any square, not just the last rank.
+    var promoteOn: Binding<Bool>? = nil
 
     var body: some View {
         VStack(spacing: 4) {
             HStack(spacing: 12) {
+                if let promoteOn = promoteOn {
+                    Toggle(isOn: promoteOn) {
+                        Label("Phong cấp", systemImage: "crown")
+                    }
+                    .toggleStyle(.button)
+                }
                 Toggle(isOn: Binding(get: { isOn }, set: { isOn = $0; if $0 { markOn = false } })) {
                     Label("Vẽ mũi tên", systemImage: "arrow.up.right")
                 }
@@ -80,6 +88,12 @@ struct ArrowModeBar: View {
                     .buttonStyle(.bordered)
                 }
                 Spacer()
+            }
+            if let promoteOn = promoteOn, promoteOn.wrappedValue {
+                Text("Đang bật: quân đi đến ô nào cũng được phong cấp (trừ vua).")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if isOn {
                 Text("Kéo từ ô này sang ô khác, hoặc chạm hai ô liên tiếp. Vẽ lại cùng mũi tên để xóa nó.")

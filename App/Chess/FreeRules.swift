@@ -22,6 +22,23 @@ extension Position {
         return piece.side == .white ? to >= 56 : to < 8
     }
 
+    /// If `m` is a castling move (king e1/e8 to g/c with the right still held and a clear path),
+    /// the rook's move; nil otherwise.
+    func castleRookMove(_ m: Move) -> (from: Int, to: Int)? {
+        guard let k = board[m.from], k.type == .king, m.promotion == nil else { return nil }
+        let base = k.side == .white ? 0 : 56
+        guard m.from == base + 4 else { return nil }
+        if m.to == base + 6, k.side == .white ? castleWK : castleBK,
+           board[base + 7] == Piece(.rook, k.side), board[base + 5] == nil {
+            return (base + 7, base + 5)
+        }
+        if m.to == base + 2, k.side == .white ? castleWQ : castleBQ,
+           board[base] == Piece(.rook, k.side), board[base + 1] == nil, board[base + 3] == nil {
+            return (base, base + 3)
+        }
+        return nil
+    }
+
     func makeFree(_ m: Move) -> Position {
         var p = self
         guard let piece = board[m.from] else { return p }
@@ -32,10 +49,22 @@ extension Position {
         } else {
             p.board[m.to] = piece
         }
-        p.castleWK = false
-        p.castleWQ = false
-        p.castleBK = false
-        p.castleBQ = false
+        if let rook = castleRookMove(m) {
+            p.board[rook.to] = p.board[rook.from]
+            p.board[rook.from] = nil
+        }
+        // Castling rights are lost when a king or rook leaves, or a rook is taken, on its home square.
+        for sq in [m.from, m.to] {
+            switch sq {
+            case 4: p.castleWK = false; p.castleWQ = false
+            case 60: p.castleBK = false; p.castleBQ = false
+            case 7: p.castleWK = false
+            case 0: p.castleWQ = false
+            case 63: p.castleBK = false
+            case 56: p.castleBQ = false
+            default: break
+            }
+        }
         p.epSquare = nil
         p.halfmove = (piece.type == .pawn || captured != nil) ? 0 : halfmove + 1
         if turn == .black { p.fullmove += 1 }
@@ -46,6 +75,7 @@ extension Position {
     /// Long algebraic notation, e.g. "Qd1-h5", "Nb1xe5", "e7-e8=Q".
     func sanFree(_ m: Move) -> String {
         guard let piece = board[m.from] else { return m.uci }
+        if let rook = castleRookMove(m) { return rook.from > m.from ? "O-O" : "O-O-O" }
         var s = piece.type.sanLetter + squareName(m.from)
         s += board[m.to] != nil ? "x" : "-"
         s += squareName(m.to)
